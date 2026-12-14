@@ -349,7 +349,16 @@ const products=[
 ["XS","S","M","L","XL","XXL"],
 ["noir-sculpt-noua.png","noir-sculpt-2.jpg","noir-sculpt-3.jpg"],
 "Descoperă Noir Sculpt, salopeta neagră elegantă pentru damă, cu croială mulată, guler înalt și mâneci lungi. Design modern și sofisticat, cu detalii speciale la nivelul mânecilor. Ideală pentru ținute elegante, ieșiri speciale și apariții memorabile. Salopetă premium disponibilă în mărimi XS-XXL."]
-];
+
+,
+["Rochie lungă neagră elegantă cu șliț",
+"rochie-neagra-slit-1.png",
+"rochii",
+350,
+["XS","S","M","L","XL","XXL"],
+["rochie-neagra-slit-1.png","rochie-neagra-slit-2.png","rochie-neagra-slit-3.png"],
+"Rafinament, feminitate și senzualitate într-o singură piesă! Rochia lungă neagră, cu croială mulată, guler înalt și șliț lateral spectaculos, îți pune silueta în valoare și transformă orice apariție într-una memorabilă. Perfectă pentru petreceri, evenimente și seri speciale. Alege eleganța care nu trece neobservată!"
+
 function renderProducts(category="toate"){
  const grid=document.getElementById("productGrid");
  const list=category==="toate"?products:products.filter(p=>p[2]===category);
