@@ -693,10 +693,14 @@ async function incarcaPortofoliu() {
       media.src = url;
       media.style.cssText = "width:100%;height:auto;max-height:450px;object-fit:cover;display:block;";
 
-      if (item.tip === "video") {
-        media.controls = true;
-        media.playsInline = true;
-      }
+      
+if (item.tip === "video") {
+  media.controls = true;
+  media.playsInline = true;
+  media.controlsList = "nodownload noplaybackrate";
+  media.disablePictureInPicture = true;
+}
+
 
       const titlu = document.createElement("h3");
       titlu.textContent = item.titlu || "";
