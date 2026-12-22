@@ -483,6 +483,18 @@ document.getElementById("photoViewer").addEventListener("touchend",e=>{
     <a class="btn" href="#" onclick="checkout();return false">Comandă →</a>
   </div>
 </section>
+
+
+<section id="portofoliu" style="background:#0b0b0a;color:#eee;padding:65px 20px;">
+  <div class="wrap">
+    <div class="kicker">ANCA COSTIL — FASHION CREATOR</div>
+    <h2 style="color:#c4a06a;letter-spacing:4px;text-align:center;">PORTOFOLIU</h2>
+    <p style="text-align:center;color:#bbb;">Creații și proiecte semnate Anca Costil</p>
+    <div id="portofoliuGalerie" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:20px;margin-top:35px;">
+      <p style="color:#bbb;text-align:center;">Se încarcă portofoliul...</p>
+    </div>
+  </div>
+</section>
 </main>
 
 <div class="cart" onclick="checkout()">Comanda mea <span id="count">0</span></div>
@@ -618,5 +630,69 @@ function toggleMenu(){
   const menu=document.getElementById("mobileMenu");
   menu.style.display=menu.style.display==="block"?"none":"block";
   }</script>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const portfolioClient = window.supabase.createClient(
+  "https://wdiwdfyopvloickvyzph.supabase.co",
+  "sb_publishable_Qb6GZJw_JZdgsqgWO6f_Bg_1NOQ6gfm"
+);
+
+async function incarcaPortofoliu() {
+  const galerie = document.getElementById("portofoliuGalerie");
+
+  try {
+    const { data, error } = await portfolioClient
+      .from("portofoliu")
+      .select("id,titlu,descriere,tip,fisier,categorie,creat_la")
+      .eq("publicat", true)
+      .order("creat_la", { ascending: false });
+
+    if (error) throw error;
+
+    galerie.innerHTML = "";
+
+    if (!data || data.length === 0) {
+      galerie.textContent = "Momentan nu există materiale publicate.";
+      return;
+    }
+
+    data.forEach(item => {
+      const url = portfolioClient.storage
+        .from("portofoliu")
+        .getPublicUrl(item.fisier).data.publicUrl;
+
+      const card = document.createElement("article");
+      card.style.cssText = "background:#151513;padding:12px;border:1px solid #333;";
+
+      const media = document.createElement(item.tip === "video" ? "video" : "img");
+      media.src = url;
+      media.style.cssText = "width:100%;height:auto;max-height:450px;object-fit:cover;display:block;";
+
+      if (item.tip === "video") {
+        media.controls = true;
+        media.playsInline = true;
+      }
+
+      const titlu = document.createElement("h3");
+      titlu.textContent = item.titlu || "";
+      titlu.style.color = "#c4a06a";
+
+      const descriere = document.createElement("p");
+      descriere.textContent = item.descriere || "";
+      descriere.style.color = "#ccc";
+
+      card.append(media, titlu, descriere);
+      galerie.appendChild(card);
+    });
+
+  } catch (error) {
+    console.error("Eroare portofoliu:", error);
+    galerie.textContent = "Portofoliul nu poate fi încărcat momentan.";
+  }
+}
+
+document.addEventListener("DOMContentLoaded", incarcaPortofoliu);
+</script>
 </body>
 </html>
