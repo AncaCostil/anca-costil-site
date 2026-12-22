@@ -19,6 +19,8 @@ button{background:#c5a15b;color:#111;font-weight:bold;border:0;cursor:pointer}
 .item img,.item video{width:100%;max-height:300px;object-fit:contain}
 small{color:#bbb}
 .hidden{display:none}
+.editBox{background:#292929;padding:12px;border-radius:8px;margin-top:12px}
+.status{color:#d5b36a}
 </style>
 </head>
 <body>
@@ -43,7 +45,7 @@ small{color:#bbb}
 <input id="file" type="file" accept="image/*,video/*">
 <label><input id="published" type="checkbox" checked style="width:auto"> Publică materialul</label>
 <button id="addBtn">Încarcă și publică</button>
-<p id="status"></p>
+<p id="status" class="status"></p>
 </div>
 
 <div class="card">
@@ -69,21 +71,145 @@ const panel = $('panel');
 async function refresh(){
   const {data,error}=await supabase.from('portofoliu')
     .select('*').order('creat_la',{ascending:false});
-  if(error){$('items').textContent=error.message;return;}
+
+  if(error){
+    $('items').textContent=error.message;
+    return;
+  }
+
   $('items').innerHTML='';
+
   for(const item of data){
-    const url=supabase.storage.from('portofoliu').getPublicUrl(item.fisier).data.publicUrl;
+    const url=supabase.storage.from('portofoliu')
+      .getPublicUrl(item.fisier).data.publicUrl;
+
     const div=document.createElement('div');
     div.className='item';
-    const media=item.tip==='imagine'
-      ? `<img src="${url}" alt="">`
-      : `<video src="${url}" controls></video>`;
-    div.innerHTML=`${media}<h3></h3><p></p><small>${item.publicat?'Publicat':'Nepublicat'}</small><button class="secondary">Șterge</button>`;
-    div.querySelector('h3').textContent=item.titlu;
-    div.querySelector('p').textContent=item.descriere||'';
-    div.querySelector('button').onclick=()=>removeItem(item);
+
+    if(item.tip==='imagine'){
+      const img=document.createElement('img');
+      img.src=url;
+      img.alt=item.titlu;
+      div.appendChild(img);
+    }else{
+      const video=document.createElement('video');
+      video.src=url;
+      video.controls=true;
+      div.appendChild(video);
+    }
+
+    const heading=document.createElement('h3');
+    heading.textContent=item.titlu;
+    div.appendChild(heading);
+
+    const description=document.createElement('p');
+    description.textContent=item.descriere||'';
+    div.appendChild(description);
+
+    const category=document.createElement('small');
+    category.textContent='Categorie: '+(item.categorie||'Nespecificată');
+    div.appendChild(category);
+
+    const state=document.createElement('p');
+    state.textContent=item.publicat?'Publicat':'Nepublicat';
+    div.appendChild(state);
+
+    const editBtn=document.createElement('button');
+    editBtn.textContent='Editează';
+    editBtn.onclick=()=>editItem(item,div);
+    div.appendChild(editBtn);
+
+    const publishBtn=document.createElement('button');
+    publishBtn.className='secondary';
+    publishBtn.textContent=item.publicat?'Retrage de pe site':'Publică pe site';
+    publishBtn.onclick=()=>togglePublish(item);
+    div.appendChild(publishBtn);
+
+    const deleteBtn=document.createElement('button');
+    deleteBtn.className='secondary';
+    deleteBtn.textContent='Șterge';
+    deleteBtn.onclick=()=>removeItem(item);
+    div.appendChild(deleteBtn);
+
     $('items').appendChild(div);
   }
+
+  if(data.length===0){
+    $('items').textContent='Nu există materiale încă.';
+  }
+}
+
+function editItem(item,div){
+  if(div.querySelector('.editBox'))return;
+
+  const box=document.createElement('div');
+  box.className='editBox';
+
+  const title=document.createElement('input');
+  title.value=item.titlu;
+  title.placeholder='Titlu';
+
+  const description=document.createElement('textarea');
+  description.value=item.descriere||'';
+  description.placeholder='Descriere';
+
+  const category=document.createElement('input');
+  category.value=item.categorie||'';
+  category.placeholder='Categorie';
+
+  const save=document.createElement('button');
+  save.textContent='Salvează modificările';
+
+  const cancel=document.createElement('button');
+  cancel.textContent='Anulează';
+  cancel.className='secondary';
+
+  const message=document.createElement('p');
+  message.className='status';
+
+  save.onclick=async()=>{
+    if(!title.value.trim()){
+      message.textContent='Titlul este obligatoriu.';
+      return;
+    }
+
+    save.disabled=true;
+    message.textContent='Se salvează...';
+
+    const {error}=await supabase.from('portofoliu')
+      .update({
+        titlu:title.value.trim(),
+        descriere:description.value,
+        categorie:category.value
+      })
+      .eq('id',item.id);
+
+    if(error){
+      message.textContent=error.message;
+      save.disabled=false;
+      return;
+    }
+
+    await refresh();
+  };
+
+  cancel.onclick=()=>box.remove();
+
+  box.append(title,description,category,save,cancel,message);
+  div.appendChild(box);
+}
+
+async function togglePublish(item){
+  const {error}=await supabase.from('portofoliu')
+    .update({publicat:!item.publicat})
+    .eq('id',item.id);
+
+  if(error){
+    alert('Eroare: '+error.message);
+    return;
+  }
+
+  await refresh();
 }
 
 async function showPanel(){
@@ -94,11 +220,17 @@ async function showPanel(){
 
 $('loginBtn').onclick=async()=>{
   $('loginMsg').textContent='Se verifică...';
+
   const {error}=await supabase.auth.signInWithPassword({
     email:$('email').value.trim(),
     password:$('password').value
   });
-  if(error){$('loginMsg').textContent=error.message;return;}
+
+  if(error){
+    $('loginMsg').textContent=error.message;
+    return;
+  }
+
   await showPanel();
 };
 
@@ -111,36 +243,74 @@ $('logoutBtn').onclick=async()=>{
 $('addBtn').onclick=async()=>{
   const file=$('file').files[0];
   const title=$('title').value.trim();
-  if(!file||!title){$('status').textContent='Completează titlul și selectează un fișier.';return;}
-  $('status').textContent='Se încarcă...';
-  const ext=file.name.split('.').pop();
-  const path=crypto.randomUUID()+'.'+ext;
-  const {error:uploadError}=await supabase.storage.from('portofoliu').upload(path,file);
-  if(uploadError){$('status').textContent=uploadError.message;return;}
-  const {error}=await supabase.from('portofoliu').insert({
-    titlu:title,
-    descriere:$('description').value,
-    categorie:$('category').value,
-    tip:file.type.startsWith('video/')?'video':'imagine',
-    fisier:path,
-    publicat:$('published').checked
-  });
-  if(error){
-    await supabase.storage.from('portofoliu').remove([path]);
-    $('status').textContent=error.message;
+
+  if(!file||!title){
+    $('status').textContent='Completează titlul și selectează un fișier.';
     return;
   }
-  $('status').textContent='Material adăugat cu succes.';
-  $('title').value='';$('description').value='';$('category').value='';$('file').value='';
-  await refresh();
+
+  $('addBtn').disabled=true;
+  $('status').textContent='Se încarcă...';
+
+  try{
+    const ext=file.name.split('.').pop();
+    const path=crypto.randomUUID()+'.'+ext;
+
+    const {error:uploadError}=await supabase.storage
+      .from('portofoliu').upload(path,file);
+
+    if(uploadError){
+      $('status').textContent=uploadError.message;
+      return;
+    }
+
+    const {error}=await supabase.from('portofoliu').insert({
+      titlu:title,
+      descriere:$('description').value,
+      categorie:$('category').value,
+      tip:file.type.startsWith('video/')?'video':'imagine',
+      fisier:path,
+      publicat:$('published').checked
+    });
+
+    if(error){
+      await supabase.storage.from('portofoliu').remove([path]);
+      $('status').textContent=error.message;
+      return;
+    }
+
+    $('status').textContent='Material adăugat cu succes.';
+    $('title').value='';
+    $('description').value='';
+    $('category').value='';
+    $('file').value='';
+    await refresh();
+
+  }catch(error){
+    $('status').textContent=error.message;
+  }finally{
+    $('addBtn').disabled=false;
+  }
 };
 
 async function removeItem(item){
   if(!confirm('Ștergi definitiv acest material?'))return;
-  const {error}=await supabase.from('portofoliu').delete().eq('id',item.id);
-  if(error){alert(error.message);return;}
-  const result=await supabase.storage.from('portofoliu').remove([item.fisier]);
-  if(result.error)alert('Înregistrarea a fost ștearsă, dar fișierul nu: '+result.error.message);
+
+  const {error}=await supabase.from('portofoliu')
+    .delete().eq('id',item.id);
+
+  if(error){
+    alert(error.message);
+    return;
+  }
+
+  const result=await supabase.storage.from('portofoliu')
+    .remove([item.fisier]);
+
+  if(result.error){
+    alert('Înregistrarea a fost ștearsă, dar fișierul nu: '+result.error.message);
+  }
+
   await refresh();
 }
 
@@ -149,4 +319,3 @@ if(session)await showPanel();
 </script>
 </body>
 </html>
-
