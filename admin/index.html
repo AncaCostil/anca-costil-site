@@ -21,6 +21,14 @@ small{color:#bbb}
 .hidden{display:none}
 .editBox{background:#292929;padding:12px;border-radius:8px;margin-top:12px}
 .status{color:#d5b36a}
+#productsAdmin select{width:100%;padding:13px;margin:8px 0;border-radius:7px;border:1px solid #555;background:#111;color:#fff;font-size:16px}
+.product-row{border-top:1px solid #555;padding:14px 0}
+.product-row img{width:84px;height:110px;object-fit:cover;margin:4px;border-radius:5px}
+.product-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.product-actions button{margin:4px 0}
+.photo-choice{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.photo-choice button{width:auto;padding:8px 10px;margin:0;font-size:13px}
+@media(max-width:520px){main{padding:14px}.card{padding:15px}.product-actions{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -48,7 +56,50 @@ small{color:#bbb}
 <p id="status" class="status"></p>
 </div>
 
-<div class="card">
+
+<div class="card" id="productsAdmin">
+  <h2>Produse magazin</h2>
+  <p><small>Adaugă și gestionează produsele afișate în magazin. Fotografiile noi se încarcă în spațiul separat „produse-imagini”.</small></p>
+  <input id="productSearch" type="search" placeholder="Caută produs...">
+  <button id="newProductBtn">+ Adaugă produs</button>
+
+  <div id="productEditor" class="editBox hidden">
+    <h3 id="productEditorTitle">Produs nou</h3>
+    <input id="pTitle" placeholder="Denumire produs">
+    <textarea id="pDescription" placeholder="Descriere produs" rows="4"></textarea>
+    <label for="pCategory">Categorie</label>
+    <select id="pCategory">
+      <option value="rochii">Rochii</option>
+      <option value="seturi">Seturi</option>
+      <option value="salopete">Salopete</option>
+      <option value="costume-dans">Costume de dans</option>
+      <option value="fuste">Fuste</option>
+      <option value="pantaloni">Pantaloni</option>
+      <option value="topuri">Topuri</option>
+    </select>
+    <input id="pPrice" type="number" min="0" step="0.01" placeholder="Preț în RON">
+    <input id="pSizes" placeholder="Mărimi separate prin virgulă: XS, S, M, L, XL, XXL">
+    <label for="pAvailability">Disponibilitate</label>
+    <select id="pAvailability">
+      <option value="disponibil">Disponibil</option>
+      <option value="indisponibil">Indisponibil</option>
+      <option value="la_comanda">La comandă</option>
+    </select>
+    <label for="pPhotos">Fotografii (poți selecta mai multe)</label>
+    <input id="pPhotos" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
+    <div id="pPhotoList"><small>Nu există fotografii selectate.</small></div>
+    <input id="pSeoTitle" placeholder="Titlu SEO (opțional)">
+    <textarea id="pSeoDescription" placeholder="Descriere Google / SEO (opțional)" rows="2"></textarea>
+    <input id="pAltText" placeholder="Text alternativ fotografii (opțional)">
+    <label><input id="pPublished" type="checkbox" checked style="width:auto"> Publică produsul</label>
+    <p id="productStatus" class="status"></p>
+    <button id="saveProductBtn">Salvează produsul</button>
+    <button id="cancelProductBtn" class="secondary">Anulează</button>
+  </div>
+
+  <div id="productsList">Se încarcă produsele...</div>
+</div>
+\n<div class="card">
 <h2>Portofoliu existent</h2>
 <div id="items">Se încarcă...</div>
 <button class="secondary" id="logoutBtn">Deconectare</button>
@@ -216,6 +267,7 @@ async function showPanel(){
   loginBox.classList.add('hidden');
   panel.classList.remove('hidden');
   await refresh();
+  await refreshProducts();
 }
 
 $('loginBtn').onclick=async()=>{
@@ -314,7 +366,242 @@ async function removeItem(item){
   await refresh();
 }
 
-const {data:{session}}=await supabase.auth.getSession();
+
+// --- Administrare produse: separat de portofoliul existent ---
+let editingProductId = null;
+let productRows = [];
+let workingProductPhotos = [];
+let workingProductCover = "";
+
+function setProductStatus(message, isError=false) {
+  const el = $('productStatus');
+  if (el) {
+    el.textContent = message || "";
+    el.style.color = isError ? "#ff8c8c" : "#d5b36a";
+  }
+}
+
+function adminProductImageUrl(value) {
+  return value && /^https?:\/\//i.test(value) ? value : '../' + String(value || '').replace(/^\//,'');
+}
+
+function renderProductPhotoChoices() {
+  const host = $('pPhotoList');
+  host.innerHTML = "";
+  if (!workingProductPhotos.length) {
+    host.textContent = "Nu există fotografii selectate.";
+    return;
+  }
+  workingProductPhotos.forEach((url, index) => {
+    const row = document.createElement('div');
+    row.className = 'photo-choice';
+    const img = document.createElement('img');
+    img.src = adminProductImageUrl(url);
+    img.alt = "Fotografie produs " + (index + 1);
+    img.style.cssText = "width:64px;height:82px;object-fit:cover;border-radius:5px";
+    const cover = document.createElement('button');
+    cover.type = "button";
+    cover.className = url === workingProductCover ? "" : "secondary";
+    cover.textContent = url === workingProductCover ? "Fotografie principală" : "Setează coperta";
+    cover.onclick = () => { workingProductCover = url; renderProductPhotoChoices(); };
+    const remove = document.createElement('button');
+    remove.type = "button";
+    remove.className = "secondary";
+    remove.textContent = "Elimină din galerie";
+    remove.onclick = () => {
+      workingProductPhotos.splice(index, 1);
+      if (workingProductCover === url) workingProductCover = workingProductPhotos[0] || "";
+      renderProductPhotoChoices();
+    };
+    row.append(img, cover, remove);
+    host.appendChild(row);
+  });
+}
+
+function openProductEditor(product=null) {
+  editingProductId = product ? product.id : null;
+  $('productEditor').classList.remove('hidden');
+  $('productEditorTitle').textContent = product ? "Editează produsul" : "Adaugă produs nou";
+  $('pTitle').value = product?.titlu || "";
+  $('pDescription').value = product?.descriere || "";
+  $('pCategory').value = product?.categorie || "rochii";
+  $('pPrice').value = product?.pret ?? "";
+  $('pSizes').value = Array.isArray(product?.marimi) ? product.marimi.join(", ") : "XS, S, M, L, XL, XXL";
+  $('pAvailability').value = product?.disponibilitate || "disponibil";
+  $('pPhotos').value = "";
+  $('pSeoTitle').value = product?.seo_titlu || "";
+  $('pSeoDescription').value = product?.seo_descriere || "";
+  $('pAltText').value = product?.alt_text || "";
+  $('pPublished').checked = product ? !!product.publicat : true;
+  workingProductPhotos = Array.isArray(product?.galerie) ? [...product.galerie] : [];
+  workingProductCover = product?.imagine_principala || workingProductPhotos[0] || "";
+  setProductStatus("");
+  renderProductPhotoChoices();
+  $('productEditor').scrollIntoView({behavior:"smooth",block:"start"});
+}
+
+function closeProductEditor() {
+  $('productEditor').classList.add('hidden');
+  editingProductId = null;
+  workingProductPhotos = [];
+  workingProductCover = "";
+  $('pPhotos').value = "";
+  setProductStatus("");
+}
+
+async function refreshProducts() {
+  const host = $('productsList');
+  if (!host) return;
+  host.textContent = "Se încarcă produsele...";
+  const {data,error} = await supabase.from('produse')
+    .select('*').order('ordine',{ascending:true}).order('creat_la',{ascending:true});
+  if (error) {
+    host.textContent = "Eroare la încărcarea produselor: " + error.message;
+    return;
+  }
+  productRows = data || [];
+  host.innerHTML = "";
+  const query = ($('productSearch')?.value || "").trim().toLocaleLowerCase('ro');
+  const filtered = productRows.filter(p => (p.titlu || "").toLocaleLowerCase('ro').includes(query));
+  if (!filtered.length) {
+    host.textContent = query ? "Nu există produse pentru această căutare." : "Nu există produse încă.";
+    return;
+  }
+  filtered.forEach(product => {
+    const row = document.createElement('div');
+    row.className = 'product-row';
+    const title = document.createElement('h3');
+    title.textContent = product.titlu;
+    const meta = document.createElement('p');
+    meta.textContent = `${Number(product.pret).toFixed(2)} RON · ${product.categorie} · ${product.publicat ? "Publicat" : "Nepublicat"}`;
+    const status = document.createElement('small');
+    status.textContent = `Disponibilitate: ${product.disponibilitate || "nespecificată"} · Fotografii: ${(product.galerie || []).length}`;
+    row.append(title,meta,status);
+    if (product.imagine_principala) {
+      const img = document.createElement('img');
+      img.src = adminProductImageUrl(product.imagine_principala);
+      img.alt = product.alt_text || product.titlu;
+      row.appendChild(img);
+    }
+    const actions = document.createElement('div');
+    actions.className = 'product-actions';
+    const edit = document.createElement('button');
+    edit.textContent = "Editează";
+    edit.onclick = () => openProductEditor(product);
+    const publish = document.createElement('button');
+    publish.className = "secondary";
+    publish.textContent = product.publicat ? "Retrage de pe site" : "Publică pe site";
+    publish.onclick = async () => {
+      publish.disabled = true;
+      const {error} = await supabase.from('produse').update({publicat:!product.publicat}).eq('id',product.id);
+      if (error) alert("Eroare: " + error.message);
+      await refreshProducts();
+    };
+    const duplicate = document.createElement('button');
+    duplicate.className = "secondary";
+    duplicate.textContent = "Duplică";
+    duplicate.onclick = async () => {
+      const copy = {...product};
+      delete copy.id;
+      delete copy.creat_la;
+      delete copy.actualizat_la;
+      copy.titlu = product.titlu + " (copie)";
+      copy.publicat = false;
+      copy.ordine = (Number(product.ordine) || 0) + 1;
+      const {error} = await supabase.from('produse').insert(copy);
+      if (error) alert("Eroare la duplicare: " + error.message);
+      else await refreshProducts();
+    };
+    const remove = document.createElement('button');
+    remove.className = "secondary";
+    remove.textContent = "Șterge";
+    remove.onclick = async () => {
+      if (!confirm("Ștergi produsul „" + product.titlu + "”? Fotografiile din stocare nu vor fi șterse.")) return;
+      const {error} = await supabase.from('produse').delete().eq('id',product.id);
+      if (error) alert("Eroare la ștergere: " + error.message);
+      else await refreshProducts();
+    };
+    actions.append(edit,publish,duplicate,remove);
+    row.appendChild(actions);
+    host.appendChild(row);
+  });
+}
+
+$('newProductBtn').onclick = () => openProductEditor();
+$('cancelProductBtn').onclick = closeProductEditor;
+$('productSearch').oninput = refreshProducts;
+$('pPhotos').onchange = () => {
+  const selected = Array.from($('pPhotos').files || []);
+  if (selected.some(file => !file.type.startsWith('image/'))) {
+    setProductStatus("Selectează doar fotografii.", true);
+    $('pPhotos').value = "";
+    return;
+  }
+  setProductStatus(selected.length ? `${selected.length} fotografii noi selectate; vor fi încărcate la salvare.` : "");
+};
+
+$('saveProductBtn').onclick = async () => {
+  const title = $('pTitle').value.trim();
+  const price = Number($('pPrice').value);
+  const sizes = $('pSizes').value.split(',').map(s=>s.trim()).filter(Boolean);
+  if (!title) return setProductStatus("Denumirea produsului este obligatorie.", true);
+  if (!Number.isFinite(price) || price < 0) return setProductStatus("Introdu un preț valid.", true);
+
+  const save = $('saveProductBtn');
+  save.disabled = true;
+  setProductStatus("Se salvează produsul...");
+  try {
+    const newFiles = Array.from($('pPhotos').files || []);
+    const uploadedUrls = [];
+    for (const file of newFiles) {
+      const safeName = file.name.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-zA-Z0-9._-]/g,'-');
+      const path = `produse/${crypto.randomUUID()}-${safeName}`;
+      const {error:uploadError} = await supabase.storage.from('produse-imagini')
+        .upload(path,file,{cacheControl:'3600',upsert:false});
+      if (uploadError) throw uploadError;
+      const {data:publicData} = supabase.storage.from('produse-imagini').getPublicUrl(path);
+      uploadedUrls.push(publicData.publicUrl);
+    }
+
+    const gallery = [...workingProductPhotos, ...uploadedUrls];
+    const mainImage = workingProductCover || uploadedUrls[0] || gallery[0] || "";
+    if (!mainImage) throw new Error("Adaugă cel puțin o fotografie produsului.");
+    if (!gallery.includes(mainImage)) gallery.unshift(mainImage);
+
+    const payload = {
+      titlu:title,
+      descriere:$('pDescription').value.trim(),
+      categorie:$('pCategory').value,
+      pret:price,
+      marimi:sizes,
+      imagine_principala:mainImage,
+      galerie:gallery,
+      publicat:$('pPublished').checked,
+      disponibilitate:$('pAvailability').value,
+      seo_titlu:$('pSeoTitle').value.trim() || null,
+      seo_descriere:$('pSeoDescription').value.trim() || null,
+      alt_text:$('pAltText').value.trim() || null
+    };
+
+    let result;
+    if (editingProductId) {
+      result = await supabase.from('produse').update(payload).eq('id',editingProductId);
+    } else {
+      const nextOrder = Math.max(0,...productRows.map(p=>Number(p.ordine)||0))+1;
+      payload.ordine = nextOrder;
+      result = await supabase.from('produse').insert(payload);
+    }
+    if (result.error) throw result.error;
+    setProductStatus("Produs salvat cu succes.");
+    closeProductEditor();
+    await refreshProducts();
+  } catch (error) {
+    setProductStatus(error.message || "A apărut o eroare la salvare.", true);
+  } finally {
+    save.disabled = false;
+  }
+};
+\nconst {data:{session}}=await supabase.auth.getSession();
 if(session)await showPanel();
 </script>
 </body>
