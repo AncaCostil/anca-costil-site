@@ -330,6 +330,7 @@ function sendCustomOrder(){
         <button class="category active" onclick="filterProducts('toate',this)">Toate</button>
         <button class="category" onclick="filterProducts('rochii',this)">Rochii</button>
         <button class="category" onclick="filterProducts('seturi',this)">Seturi</button>
+        <button class="category" onclick="filterProducts('salopete',this)">Salopete</button>
         <button class="category" onclick="filterProducts('pantaloni',this)">Pantaloni</button>
         <button class="category" onclick="filterProducts('topuri',this)">Topuri</button>
         <button class="category" onclick="filterProducts('costume-dans',this)">Costume de dans</button>
@@ -341,7 +342,7 @@ function sendCustomOrder(){
 </section>
 
 <script>
-const products=[
+let products=[
 ["Rochie Red Elegance","rochie-red-elegance-1.jpg","rochii",450,["XS","S","M","L","XL","XXL"],["rochie-red-elegance-1.jpg","rochie-red-elegance-2.jpg","red-elegance-foto-3.png"],"Rochie lungă tip sirenă din lycra modelatoare, elastică în 4 direcții. Decolteu elegant, mâneci lungi evazate și detaliu floral. Ideală pentru evenimente speciale."],
   ["Rochia Noire Éternelle","rochie-noire-eternelle-1.jpg","rochii",600,["XS","S","M","L","XL","XXL"],["rochie-noire-eternelle-1.jpg","rochie-noire-eternelle-2.jpg","rochie-noire-eternelle-3.jpg"],"Rochia Noire Éternelle este expresia rafinamentului și a feminității fără compromisuri. Creată dintr-un material negru cu reflexii discrete strălucitoare, această rochie lungă, cu siluetă tip sirenă, urmărește elegant linia corpului și se remarcă prin spatele decupat și mânecile lungi. O creație spectaculoasă, destinată aparițiilor memorabile și evenimentelor speciale."],
   ["Midnight Elegance - Set Premium","midnight-elegance-1.jpg","seturi",350,
@@ -364,7 +365,12 @@ const products=[
 "Rafinament, feminitate și senzualitate într-o singură piesă! Rochia lungă neagră, cu croială mulată, guler înalt și șliț lateral spectaculos, îți pune silueta în valoare și transformă orice apariție într-una memorabilă. Perfectă pentru petreceri, evenimente și seri speciale. Alege eleganța care nu trece neobservată!"
 ]
 ];
-function renderProducts(category="toate"){
+let activeProductCategory="toate";
+function escapeProductHTML(value){
+ return String(value??"").replace(/[&<>"']/g, ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+}
+function renderProducts(category=activeProductCategory){
+ activeProductCategory=category;
  const grid=document.getElementById("productGrid");
  const list=category==="toate"?products:products.filter(p=>p[2]===category);
  if(!list.length){
@@ -375,11 +381,11 @@ function renderProducts(category="toate"){
    const i=products.indexOf(p);
    return `<article class="card">
 <div class="photo">
-${(p[5]||[p[1]]).filter(Boolean).slice(0,3).map((src,j)=>'<img src="'+src+'" alt="'+p[0]+'" onclick="openGallery('+i+','+j+')" style="cursor:zoom-in">').join("")}
+${(p[5]||[p[1]]).filter(Boolean).slice(0,3).map((src,j)=>'<img src="'+escapeProductHTML(src)+'" alt="'+escapeProductHTML(p[0])+'" onclick="openGallery('+i+','+j+')" style="cursor:zoom-in">').join("")}
 </div>
-<h3>${p[0]}</h3>
-<p>${p[6]||""}</p>
-<div class="price">${p[3]} RON</div><a href="ghid-marimi.png" target="_blank"
+<h3>${escapeProductHTML(p[0])}</h3>
+<p>${escapeProductHTML(p[6]||"")}</p>
+<div class="price">${escapeProductHTML(p[3])} RON</div><a href="ghid-marimi.png" target="_blank"
 style="display:block;text-align:center;
 padding:11px;margin:12px 0;
 border:1px solid #c4a06a;color:#d9c09a;
@@ -389,7 +395,7 @@ GHID DE MĂRIMI
 </a>
 <select id="s${i}">
 <option value="">Alege mărimea</option>
-${p[4].map(size=>`<option>${size}</option>`).join("")}
+${(p[4]||[]).map(size=>`<option>${escapeProductHTML(size)}</option>`).join("")}
 </select>
 <button class="add" onclick="add(${i})">Adaugă în coș</button>
 </article>`;
@@ -661,6 +667,47 @@ const portfolioClient = window.supabase.createClient(
   "https://wdiwdfyopvloickvyzph.supabase.co",
   "sb_publishable_Qb6GZJw_JZdgsqgWO6f_Bg_1NOQ6gfm"
 );
+
+incarcaProduseSupabase();
+
+// Încarcă produsele publicate din Supabase. Lista locală rămâne fallback dacă baza nu răspunde.
+async function incarcaProduseSupabase() {
+  try {
+    const { data, error } = await portfolioClient
+      .from("produse")
+      .select("id,titlu,descriere,categorie,pret,marimi,imagine_principala,galerie,publicat,disponibilitate,ordine")
+      .eq("publicat", true)
+      .order("ordine", { ascending: true })
+      .order("creat_la", { ascending: true });
+
+    if (error) throw error;
+
+    if (!Array.isArray(data)) return;
+
+    const dinBaza = data.map(item => {
+      const galerie = Array.isArray(item.galerie) ? item.galerie : [];
+      const imagine = item.imagine_principala || galerie[0] || "";
+      const fotografii = galerie.length ? galerie : (imagine ? [imagine] : []);
+      return [
+        item.titlu || "",
+        imagine,
+        item.categorie || "",
+        Number(item.pret || 0),
+        Array.isArray(item.marimi) ? item.marimi : [],
+        fotografii,
+        item.descriere || ""
+      ];
+    });
+
+    // Dacă tabela este goală, păstrăm produsele locale ca rezervă.
+    if (dinBaza.length) {
+      products = dinBaza;
+    }
+    renderProducts(activeProductCategory);
+  } catch (error) {
+    console.error("Produsele Supabase nu au putut fi încărcate; se păstrează lista locală.", error);
+  }
+}
 
 async function incarcaPortofoliu() {
   const galerie = document.getElementById("portofoliuGalerie");
