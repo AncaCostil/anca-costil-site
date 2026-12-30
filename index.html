@@ -449,7 +449,7 @@ ${(p[5]||[p[1]]).filter(Boolean).slice(0,3).map((src,j)=>'<img src="'+escapeProd
 </div>
 <h3>${escapeProductHTML(p[0])}</h3>
 <p>${escapeProductHTML(p[6]||"")}</p>
-<div class="price">${escapeProductHTML(p[3])} RON</div><a href="ghid-marimi.png" target="_blank"
+<a href="ghid-marimi.png" target="_blank"
 style="display:block;text-align:center;
 padding:11px;margin:12px 0;
 border:1px solid #c4a06a;color:#d9c09a;
@@ -461,9 +461,19 @@ GHID DE MĂRIMI
 <option value="">Alege mărimea</option>
 ${(p[4]||[]).map(size=>`<option>${escapeProductHTML(size)}</option>`).join("")}
 </select>
-<button class="add" onclick="add(${i})">Adaugă în coș</button>
+<button class="add" onclick="solicitaOferta(${i})">SOLICITĂ OFERTĂ</button>
 </article>`;
  }).join("");
+}
+function solicitaOferta(i){
+  const p=products[i];
+  const size=document.getElementById("s"+i).value;
+  if(!size){
+    alert("Alege mai întâi mărimea.");
+    return;
+  }
+  const message="Bună ziua! Doresc o ofertă pentru produsul: "+p[0]+". Mărime: "+size+". Vă rog să-mi transmiteți detaliile.";
+  window.open("https://wa.me/40721059533?text="+encodeURIComponent(message),"_blank");
 }
 function filterProducts(category,button){
  document.querySelectorAll(".category").forEach(b=>b.classList.remove("active"));
@@ -574,7 +584,7 @@ document.getElementById("photoViewer").addEventListener("touchend",e=>{
 
 </main>
 
-<div class="cart" onclick="checkout()">Comanda mea <span id="count">0</span></div>
+<div class="cart" onclick="window.open('https://wa.me/40721059533?text='+encodeURIComponent('Bună ziua! Doresc o ofertă de la atelierul Anca Costil.'),'_blank')">TRIMITE OFERTĂ</div>
 <section id="contact" style="background:#070706;color:#eee;padding:55px 20px;text-align:center;border-top:1px solid #c4a06a;">
   <h2 style="color:#c4a06a;letter-spacing:4px;">CONTACT</h2>
   <p style="color:#ccc;margin-bottom:30px;">ANCA COSTIL — FASHION CREATOR</p>
